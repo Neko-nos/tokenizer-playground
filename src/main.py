@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from html import escape
 
-from nicegui import ui
+from nicegui import run, ui
 from transformers import AutoTokenizer
 
 from tokenizer_inspector import TokenizationResult, TokenView, inspect_text
@@ -87,6 +87,26 @@ def render_result_html(result: TokenizationResult) -> str:
         f'<div class="id-grid" onmouseleave="window.clearTokenizerHighlight()">'
         f"{id_spans}</div>"
         "</section>"
+    )
+
+
+def tokenize_text(model_name: str, hf_token: str, text: str) -> TokenizationResult:
+    """Tokenize text with a cached Hugging Face tokenizer.
+
+    Args:
+        model_name (str): Hugging Face tokenizer repository id.
+        hf_token (str): Optional Hugging Face access token.
+        text (str): Input text to inspect.
+
+    Returns:
+        TokenizationResult: Renderable tokenization result.
+    """
+
+    tokenizer = load_tokenizer(model_name, hf_token)
+    return inspect_text(
+        tokenizer=tokenizer,
+        model_name=model_name,
+        text=text,
     )
 
 
@@ -346,11 +366,52 @@ ui.add_head_html(
             --wash: #f5f7fb;
             --accent: #2563eb;
             --accent-soft: #dbeafe;
+            --accent-line: rgb(37 99 235 / 36%);
+            --accent-ring: rgb(37 99 235 / 26%);
+            --surface-shadow: 0 16px 40px rgb(15 23 42 / 8%);
             --byte: #b45309;
             --byte-soft: #fff7ed;
+            --token-piece-bg: #f4f8fd;
+            --token-piece-line: #c6d4e6;
+            --token-piece-shadow: 0 1px 0 rgb(148 163 184 / 18%);
+            --token-group-line: #b9c8dd;
+            --token-group-shadow: 0 2px 8px rgb(148 163 184 / 14%);
+            --token-group-source-bg: #fdfefe;
+            --token-id-bg: #f8fbff;
+            --token-id-shadow: 0 1px 0 rgb(148 163 184 / 14%);
+            --token-group-source-ink: #0f172a;
+            --token-id-ink: #334155;
+            color-scheme: light;
         }
 
-        body.body--light {
+        body.body--dark {
+            --ink: #e5eefb;
+            --muted: #94a3b8;
+            --line: #334155;
+            --panel: #0f172a;
+            --wash: #020617;
+            --accent: #93c5fd;
+            --accent-soft: rgb(96 165 250 / 28%);
+            --accent-line: rgb(147 197 253 / 72%);
+            --accent-ring: rgb(125 211 252 / 38%);
+            --surface-shadow: 0 22px 50px rgb(2 6 23 / 42%);
+            --byte: #fdba74;
+            --byte-soft: rgb(180 83 9 / 14%);
+            --token-piece-bg: #1d3154;
+            --token-piece-line: #647ea6;
+            --token-piece-shadow: 0 1px 0 rgb(226 232 240 / 8%);
+            --token-group-line: #7792bc;
+            --token-group-shadow: 0 10px 18px rgb(2 6 23 / 24%);
+            --token-group-source-bg: #294066;
+            --token-id-bg: #1a2d4d;
+            --token-id-shadow: 0 1px 0 rgb(226 232 240 / 7%);
+            --token-group-source-ink: #f8fafc;
+            --token-id-ink: #dbe7f6;
+            color-scheme: dark;
+        }
+
+        body.body--light,
+        body.body--dark {
             background: var(--wash);
             color: var(--ink);
         }
@@ -376,7 +437,7 @@ ui.add_head_html(
             background: var(--panel);
             border: 1px solid var(--line);
             border-radius: 8px;
-            box-shadow: 0 16px 40px rgb(15 23 42 / 8%);
+            box-shadow: var(--surface-shadow);
         }
 
         .composer {
@@ -385,12 +446,16 @@ ui.add_head_html(
             top: 20px;
         }
 
+        .composer-header {
+            margin-bottom: 14px;
+        }
+
         .composer-title {
             color: var(--muted);
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 12px;
             line-height: 1.4;
-            margin-bottom: 14px;
+            margin-bottom: 0;
         }
 
         .composer .q-field,
@@ -437,8 +502,9 @@ ui.add_head_html(
         }
 
         .token-piece {
-            background: #f8fafc;
-            border: 1px solid #dbe3ee;
+            background: var(--token-piece-bg);
+            border: 1px solid var(--token-piece-line);
+            box-shadow: var(--token-piece-shadow);
             border-radius: 6px;
             cursor: default;
             display: inline-flex;
@@ -460,7 +526,7 @@ ui.add_head_html(
 
         .token-piece.is-byte-placeholder {
             background: var(--byte-soft);
-            border-color: #fed7aa;
+            border-color: color-mix(in srgb, var(--byte) 35%, var(--line));
             color: var(--byte);
             font-size: 0.62em;
             vertical-align: 0.16em;
@@ -474,8 +540,9 @@ ui.add_head_html(
 
         .token-group {
             align-items: stretch;
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
+            background: var(--token-piece-bg);
+            border: 1px solid var(--token-group-line);
+            box-shadow: var(--token-group-shadow);
             border-radius: 8px;
             display: inline-flex;
             flex-direction: column;
@@ -487,9 +554,10 @@ ui.add_head_html(
 
         .token-group-source {
             align-self: center;
-            border: 1px solid #cbd5e1;
+            background: var(--token-group-source-bg);
+            border: 1px solid var(--token-group-line);
             border-radius: 999px;
-            color: #0f172a;
+            color: var(--token-group-source-ink);
             font-size: 0.7em;
             line-height: 1.2;
             padding: 4px 10px;
@@ -506,9 +574,9 @@ ui.add_head_html(
         .token-group.is-active,
         .token-id.is-active {
             background: var(--accent-soft);
-            border-color: rgb(37 99 235 / 36%);
+            border-color: var(--accent-line);
             color: var(--accent);
-            box-shadow: 0 0 0 2px rgb(37 99 235 / 26%);
+            box-shadow: 0 0 0 2px var(--accent-ring);
         }
 
         .token-group.is-active .token-group-source {
@@ -526,9 +594,11 @@ ui.add_head_html(
         }
 
         .token-id {
+            background: var(--token-id-bg);
             border: 1px solid var(--line);
+            box-shadow: var(--token-id-shadow);
             border-radius: 6px;
-            color: #334155;
+            color: var(--token-id-ink);
             cursor: default;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-size: 12px;
@@ -538,7 +608,7 @@ ui.add_head_html(
         }
 
         .token-id.is-byte-placeholder {
-            border-color: #fed7aa;
+            border-color: color-mix(in srgb, var(--byte) 35%, var(--line));
             color: var(--byte);
         }
 
@@ -575,14 +645,23 @@ ui.add_head_html(
 def build_page() -> None:
     """Build the tokenizer inspector page."""
 
+    dark_mode = ui.dark_mode(False)
+
     with ui.column().classes("page-shell"):
         with ui.grid(columns=2).classes("workspace"):
             result_area = ui.column().classes("surface")
 
             with ui.column().classes("surface composer"):
-                ui.label("Hugging Face AutoTokenizer inspector").classes(
-                    "composer-title"
-                )
+                with ui.row().classes(
+                    "composer-header w-full items-center justify-between no-wrap"
+                ):
+                    ui.label("Hugging Face AutoTokenizer inspector").classes(
+                        "composer-title"
+                    )
+                    ui.switch("Dark theme", value=False).props("dense").bind_value(
+                        dark_mode,
+                        "value",
+                    )
                 preset_select = ui.select(
                     list(PRESET_MODELS),
                     value=next(iter(PRESET_MODELS)),
@@ -624,7 +703,7 @@ def build_page() -> None:
             with result_area:
                 ui.html(render_result_html(result), sanitize=False)
 
-        def tokenize() -> None:
+        async def tokenize() -> None:
             model_name = selected_model_name(
                 preset_select.value,
                 custom_model_input.value,
@@ -635,11 +714,11 @@ def build_page() -> None:
                 return
             tokenize_button.disable()
             try:
-                tokenizer = load_tokenizer(model_name, hf_token_input.value or "")
-                result = inspect_text(
-                    tokenizer=tokenizer,
-                    model_name=model_name,
-                    text=text,
+                result = await run.io_bound(
+                    tokenize_text,
+                    model_name,
+                    hf_token_input.value or "",
+                    text,
                 )
             except (OSError, ValueError, TypeError) as error:
                 ui.notify(str(error), type="negative", multi_line=True)
