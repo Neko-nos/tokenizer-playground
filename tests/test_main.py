@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 from html import unescape
 
-from main import render_result_html
+import main
+from main import render_result_html, tokenize_text
 from tokenizer_inspector import TokenizationResult, TokenView
 
 
@@ -69,6 +70,42 @@ def test_render_result_html_groups_placeholder_tokens_by_source_span() -> None:
     assert 'data-token-indexes="0,1"' in token_flow
     assert "&lt;ID: 7536&gt;" in token_flow
     assert "&lt;ID: 99&gt;" in token_flow
+
+
+def test_tokenize_text_delegates_to_cached_tokenizer_pipeline(
+    monkeypatch,
+) -> None:
+    """Ensure background tokenization uses the shared tokenizer pipeline."""
+
+    sentinel_tokenizer = object()
+    sentinel_result = TokenizationResult(
+        model_name="example/tokenizer",
+        text="hello",
+        tokens=(),
+    )
+
+    def fake_load_tokenizer(model_name: str, hf_token: str) -> object:
+        assert model_name == "example/tokenizer"
+        assert hf_token == "secret"
+        return sentinel_tokenizer
+
+    def fake_inspect_text(
+        *,
+        tokenizer: object,
+        model_name: str,
+        text: str,
+    ) -> TokenizationResult:
+        assert tokenizer is sentinel_tokenizer
+        assert model_name == "example/tokenizer"
+        assert text == "hello"
+        return sentinel_result
+
+    monkeypatch.setattr(main, "load_tokenizer", fake_load_tokenizer)
+    monkeypatch.setattr(main, "inspect_text", fake_inspect_text)
+
+    result = tokenize_text("example/tokenizer", "secret", "hello")
+
+    assert result is sentinel_result
 
 
 def _token_view(
